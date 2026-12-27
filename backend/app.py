@@ -1,7 +1,9 @@
 import os
+import re
 from flask import Flask, request, jsonify
 
 app = Flask(__name__)
+VAGUE_WORDS = ["asap", "maybe", "later", "fast", "good", "nice", "clean", "etc", "somehow", "flexible"]
 
 @app.after_request
 def cors(resp):
@@ -17,17 +19,20 @@ def analyze():
     raw = (request.get_json(silent=True) or {}).get("text", "").strip()
     if not raw:
         return jsonify({"error": "Empty brief"}), 400
-    lines = [x.strip() for x in raw.replace("\r", "").split("\n") if x.strip()]
+    parts = [p.strip() for p in re.split(r"\n+|(?<=[.!?])\s+", raw) if p.strip()]
+    terms = [w for w in VAGUE_WORDS if re.search(rf"\b{w}\b", raw, re.I)]
+    confirmed = [re.sub(r"\s{2,}", " ", re.sub(r"\b(asap|maybe|later|fast|good|nice|clean|etc)\b", "", p, flags=re.I)).strip(" ,-")[:65] for p in parts[:3]]
     return jsonify({
         "quoted_original": raw,
-        "confirmed_requirements": lines[:2],
-        "unclear_wording": [x for x in lines if any(w in x.lower() for w in ["asap", "nice", "good", "maybe", "fast", "clean"])],
-        "missing_decisions": ["Budget and timeline", "Target audience and auth scope", "Hosting and acceptance criteria"],
-        "deliverables_checklist": ["Working brief-review app", "GitHub repository", "Updated project PDF", "Round 3 upgrade plan"],
+        "confirmed_requirements": [c for c in confirmed if c],
+        "unclear_terms": terms,
+        "unclear_wording": terms,
+        "missing_decisions": ["Budget & hard deadline", "Auth & user roles", "Hosting & QA sign-off"],
+        "deliverables_checklist": ["Working brief-review MVP", "Public GitHub repo", "Updated project PDF", "Round 3 upgrade plan"],
         "client_questions": [
-            "What is the hard deadline and launch scope?",
-            "Which parts are must-have for v1 vs later?",
-            "Who approves the final brief?"
+            "What is the exact launch date?",
+            "Which features are v1 must-haves?",
+            "Who is the final approver?"
         ]
     })
 
