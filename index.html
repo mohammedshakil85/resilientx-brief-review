@@ -7,12 +7,15 @@
   <style>
     body{font-family:system-ui,sans-serif;background:#0b1020;color:#eef2ff;margin:0;padding:24px}
     .wrap{max-width:860px;margin:auto}
-    textarea,input{width:100%;box-sizing:border-box;background:#131b33;color:#fff;border:1px solid #2b3a67;border-radius:8px;padding:10px;font-size:14px}
+    textarea{width:100%;box-sizing:border-box;background:#131b33;color:#fff;border:1px solid #2b3a67;border-radius:8px;padding:10px;font-size:14px}
     .row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
     button{background:#3b82f6;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer}
     button.sec{background:#1f2937}
     .card{background:#11182c;border:1px solid #253256;border-radius:10px;padding:14px;margin-top:14px}
     h3{margin:0 0 8px;font-size:15px;color:#93c5fd}
+    .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+    .chip{background:#3f1d2e;color:#fda4af;border:1px solid #881337;border-radius:999px;padding:2px 9px;font-size:12px}
+    .status{font-size:12px;color:#94a3b8;margin-left:auto;align-self:center}
   </style>
 </head>
 <body>
@@ -23,52 +26,86 @@
       <button onclick="loadSample()">Load Sample</button>
       <button onclick="analyze()">Analyze Brief</button>
       <button class="sec" onclick="copyBrief()">Copy Full Brief</button>
+      <span id="status" class="status">Ready</span>
     </div>
     <div id="out"></div>
   </div>
   <script>
     const API = "https://resilientx-brief-review.onrender.com";
+    const VAGUE = ["asap","maybe","later","fast","good","nice","clean","etc","somehow","flexible"];
+
     function loadSample(){
       document.getElementById("raw").value = "Need a clean landing page asap, maybe dashboard later, keep it fast and good for users.";
+      document.getElementById("status").textContent = "Sample loaded";
     }
+
+    function extractVague(text){
+      const found = [];
+      const low = text.toLowerCase();
+      for(const w of VAGUE){
+        if(new RegExp("\\b" + w + "\\b","i").test(low)) found.push(w);
+      }
+      return [...new Set(found)];
+    }
+
+    function summarizeConfirmed(lines){
+      return lines.map(l => {
+        const clean = l
+          .replace(/\b(asap|maybe|later|fast|good|nice|clean|etc)\b/gi, "")
+          .replace(/\s{2,}/g, " ")
+          .replace(/^[,\-\s]+|[,\-\s]+$/g, "");
+        return clean.length > 65 ? clean.slice(0, 62).trim() + "..." : clean;
+      }).filter(Boolean).slice(0, 3);
+    }
+
     async function analyze(){
       const text = document.getElementById("raw").value.trim();
       if(!text) return;
+      const st = document.getElementById("status");
+      st.textContent = "Analyzing...";
       let data;
       try{
         const r = await fetch(API + "/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text})});
+        if(!r.ok) throw new Error("API");
         data = await r.json();
+        st.textContent = "API synced";
       }catch{
-        const lines = text.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+        const parts = text.split(/\n+|(?<=[.!?])\s+/).map(s=>s.trim()).filter(Boolean);
         data = {
           quoted_original: text,
-          confirmed_requirements: lines.slice(0,2),
-          unclear_wording: lines.filter(l=>/asap|maybe|fast|good|nice|clean/i.test(l)),
-          missing_decisions: ["Budget & timeline","Auth & user roles","Hosting & QA sign-off"],
-          deliverables_checklist: ["Working brief-review MVP","GitHub repo","Updated PDF","Round 3 upgrades"],
-          client_questions: ["Hard deadline?","V1 must-haves?","Final approver?"]
+          confirmed_requirements: summarizeConfirmed(parts),
+          unclear_terms: extractVague(text),
+          missing_decisions: ["Budget & hard deadline","Auth & user roles","Hosting & QA sign-off"],
+          deliverables_checklist: ["Working brief-review MVP","Public GitHub repo","Updated project PDF","Round 3 upgrade plan"],
+          client_questions: ["What is the exact launch date?","Which features are v1 must-haves?","Who is the final approver?"]
         };
+        st.textContent = "Local fallback active";
       }
       render(data);
     }
+
     function render(d){
+      const terms = d.unclear_terms || extractVague(d.quoted_original || "");
       const blocks = [
-        ["Quoted Original Request", d.quoted_original || ""],
-        ["Confirmed Requirements", (d.confirmed_requirements||[]).join("\n")],
-        ["Unclear Wording", (d.unclear_wording||[]).join("\n")],
-        ["Missing Decisions", (d.missing_decisions||[]).join("\n")],
-        ["Deliverables Checklist", (d.deliverables_checklist||[]).join("\n")],
-        ["Client Questions", (d.client_questions||[]).join("\n")]
+        ["Quoted Original Request", d.quoted_original || "", []],
+        ["Confirmed Requirements", (d.confirmed_requirements||[]).join("\n"), []],
+        ["Unclear Wording", (d.unclear_wording || terms).join("\n"), terms],
+        ["Missing Decisions", (d.missing_decisions||[]).join("\n"), []],
+        ["Deliverables Checklist", (d.deliverables_checklist||[]).join("\n"), []],
+        ["Client Questions", (d.client_questions||[]).join("\n"), []]
       ];
-      document.getElementById("out").innerHTML = blocks.map(([k,v])=>
-        `<div class="card"><h3>${k}</h3><textarea class="sec-box" rows="3">${v}</textarea></div>`
+      document.getElementById("out").innerHTML = blocks.map(([k,v,chips])=>
+        `<div class="card"><h3>${k}</h3>${chips.length ? `<div class="chips">${chips.map(c=>`<span class="chip">${c}</span>`).join("")}</div>` : ""}<textarea class="sec-box" rows="3">${v}</textarea></div>`
       ).join("");
     }
-    function copyBrief(){
+
+    async function copyBrief(){
       const titles = [...document.querySelectorAll(".card h3")].map(e=>e.textContent);
       const vals = [...document.querySelectorAll(".sec-box")].map(e=>e.value);
+      if(!titles.length) return;
       const txt = titles.map((t,i)=>`## ${t}\n${vals[i]}`).join("\n\n");
-      navigator.clipboard.writeText(txt);
+      await navigator.clipboard.writeText(txt);
+      document.getElementById("status").textContent = "Copied full brief";
     }
   </script>
 </body>
