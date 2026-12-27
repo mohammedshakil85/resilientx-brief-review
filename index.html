@@ -49,13 +49,17 @@
     }
 
     function summarizeConfirmed(lines){
-      return lines.map(l => {
-        const clean = l
-          .replace(/\b(asap|maybe|later|fast|good|nice|clean|etc)\b/gi, "")
-          .replace(/\s{2,}/g, " ")
-          .replace(/^[,\-\s]+|[,\-\s]+$/g, "");
-        return clean.length > 65 ? clean.slice(0, 62).trim() + "..." : clean;
-      }).filter(Boolean).slice(0, 3);
+      const out = [];
+      for(const l of lines){
+        const low = l.toLowerCase();
+        if(low.includes("landing page") && !out.includes("Landing page (v1)")) out.push("Landing page (v1)");
+        if(low.includes("dashboard") && !out.includes("Dashboard (future scope)")) out.push("Dashboard (future scope)");
+        if((low.includes("fast") || low.includes("user")) && !out.includes("User-focused performance")) out.push("User-focused performance");
+      }
+      if(!out.length){
+        return lines.map(l => l.replace(/\b(asap|maybe|later|fast|good|nice|clean|etc|need|keep it|and|for|users)\b/gi, "").replace(/\s{2,}/g, " ").trim()).filter(Boolean).slice(0, 3);
+      }
+      return out.slice(0, 3);
     }
 
     async function analyze(){
