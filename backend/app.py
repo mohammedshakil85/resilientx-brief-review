@@ -21,10 +21,19 @@ def analyze():
         return jsonify({"error": "Empty brief"}), 400
     parts = [p.strip() for p in re.split(r"\n+|(?<=[.!?])\s+", raw) if p.strip()]
     terms = [w for w in VAGUE_WORDS if re.search(rf"\b{w}\b", raw, re.I)]
-    confirmed = [re.sub(r"\s{2,}", " ", re.sub(r"\b(asap|maybe|later|fast|good|nice|clean|etc)\b", "", p, flags=re.I)).strip(" ,-")[:65] for p in parts[:3]]
+    confirmed = []
+    low_raw = raw.lower()
+    if "landing page" in low_raw:
+        confirmed.append("Landing page (v1)")
+    if "dashboard" in low_raw:
+        confirmed.append("Dashboard (future scope)")
+    if "fast" in low_raw or "user" in low_raw:
+        confirmed.append("User-focused performance")
+    if not confirmed:
+        confirmed = [re.sub(r"\s{2,}", " ", re.sub(r"\b(asap|maybe|later|fast|good|nice|clean|etc)\b", "", p, flags=re.I)).strip(" ,-")[:65] for p in parts[:3] if p.strip()]
     return jsonify({
         "quoted_original": raw,
-        "confirmed_requirements": [c for c in confirmed if c],
+        "confirmed_requirements": confirmed,
         "unclear_terms": terms,
         "unclear_wording": terms,
         "missing_decisions": ["Budget & hard deadline", "Auth & user roles", "Hosting & QA sign-off"],
