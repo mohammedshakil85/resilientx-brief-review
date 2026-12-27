@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResilientX — Brief Review</title>
+  <style>
+    body{font-family:system-ui,sans-serif;background:#0b1020;color:#eef2ff;margin:0;padding:24px}
+    .wrap{max-width:860px;margin:auto}
+    textarea,input{width:100%;box-sizing:border-box;background:#131b33;color:#fff;border:1px solid #2b3a67;border-radius:8px;padding:10px;font-size:14px}
+    .row{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+    button{background:#3b82f6;color:#fff;border:0;border-radius:8px;padding:10px 16px;font-weight:600;cursor:pointer}
+    button.sec{background:#1f2937}
+    .card{background:#11182c;border:1px solid #253256;border-radius:10px;padding:14px;margin-top:14px}
+    h3{margin:0 0 8px;font-size:15px;color:#93c5fd}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h2>ResilientX — Brief Review</h2>
+    <textarea id="raw" rows="5" placeholder="Paste a vague client project request here..."></textarea>
+    <div class="row">
+      <button onclick="loadSample()">Load Sample</button>
+      <button onclick="analyze()">Analyze Brief</button>
+      <button class="sec" onclick="copyBrief()">Copy Full Brief</button>
+    </div>
+    <div id="out"></div>
+  </div>
+  <script>
+    const API = "https://resilientx-brief-review.onrender.com";
+    function loadSample(){
+      document.getElementById("raw").value = "Need a clean landing page asap, maybe dashboard later, keep it fast and good for users.";
+    }
+    async function analyze(){
+      const text = document.getElementById("raw").value.trim();
+      if(!text) return;
+      let data;
+      try{
+        const r = await fetch(API + "/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text})});
+        data = await r.json();
+      }catch{
+        const lines = text.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+        data = {
+          quoted_original: text,
+          confirmed_requirements: lines.slice(0,2),
+          unclear_wording: lines.filter(l=>/asap|maybe|fast|good|nice|clean/i.test(l)),
+          missing_decisions: ["Budget & timeline","Auth & user roles","Hosting & QA sign-off"],
+          deliverables_checklist: ["Working brief-review MVP","GitHub repo","Updated PDF","Round 3 upgrades"],
+          client_questions: ["Hard deadline?","V1 must-haves?","Final approver?"]
+        };
+      }
+      render(data);
+    }
+    function render(d){
+      const blocks = [
+        ["Quoted Original Request", d.quoted_original || ""],
+        ["Confirmed Requirements", (d.confirmed_requirements||[]).join("\n")],
+        ["Unclear Wording", (d.unclear_wording||[]).join("\n")],
+        ["Missing Decisions", (d.missing_decisions||[]).join("\n")],
+        ["Deliverables Checklist", (d.deliverables_checklist||[]).join("\n")],
+        ["Client Questions", (d.client_questions||[]).join("\n")]
+      ];
+      document.getElementById("out").innerHTML = blocks.map(([k,v])=>
+        `<div class="card"><h3>${k}</h3><textarea class="sec-box" rows="3">${v}</textarea></div>`
+      ).join("");
+    }
+    function copyBrief(){
+      const titles = [...document.querySelectorAll(".card h3")].map(e=>e.textContent);
+      const vals = [...document.querySelectorAll(".sec-box")].map(e=>e.value);
+      const txt = titles.map((t,i)=>`## ${t}\n${vals[i]}`).join("\n\n");
+      navigator.clipboard.writeText(txt);
+    }
+  </script>
+</body>
+</html>
