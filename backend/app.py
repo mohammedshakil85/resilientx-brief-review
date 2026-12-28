@@ -4,6 +4,25 @@ from flask import Flask, request, jsonify
 
 app = Flask(__name__)
 VAGUE_WORDS = ["asap", "maybe", "later", "fast", "good", "nice", "clean", "etc", "somehow", "flexible"]
+REQUIRED_KEYS = ["quoted_original", "confirmed_requirements", "unclear_terms", "unclear_wording", "missing_decisions", "deliverables_checklist", "client_questions"]
+
+def validate_payload(payload):
+    if not isinstance(payload, dict):
+        return False
+    return all(k in payload for k in REQUIRED_KEYS) and isinstance(payload["confirmed_requirements"], list)
+
+def fallback_payload(raw):
+    return {
+        "quoted_original": raw,
+        "confirmed_requirements": [],
+        "unclear_terms": [],
+        "unclear_wording": [],
+        "missing_decisions": ["Budget & hard deadline", "Auth & user roles", "Hosting & QA sign-off"],
+        "deliverables_checklist": ["Working brief-review MVP", "Public GitHub repo", "Updated project PDF", "Round 3 upgrade plan"],
+        "client_questions": ["What is the exact launch date?", "Which features are v1 must-haves?", "Who is the final approver?"],
+        "schema_valid": False,
+        "confidence": 0.35,
+    }
 
 @app.after_request
 def cors(resp):
@@ -31,7 +50,7 @@ def analyze():
         confirmed.append("User-focused performance")
     if not confirmed:
         confirmed = [re.sub(r"\s{2,}", " ", re.sub(r"\b(asap|maybe|later|fast|good|nice|clean|etc)\b", "", p, flags=re.I)).strip(" ,-")[:65] for p in parts[:3] if p.strip()]
-    return jsonify({
+    payload = {
         "quoted_original": raw,
         "confirmed_requirements": confirmed,
         "unclear_terms": terms,
@@ -43,7 +62,12 @@ def analyze():
             "Which features are v1 must-haves?",
             "Who is the final approver?"
         ]
-    })
+    }
+    if not validate_payload(payload):
+        return jsonify(fallback_payload(raw))
+    payload["schema_valid"] = True
+    payload["confidence"] = 0.9 if confirmed else 0.65
+    return jsonify(payload)
 
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
